@@ -587,7 +587,7 @@ void read_expr_file(FILE* file, FileBuf* fbuf)
 
     fbuf->bytes = bytes.chars;
     fbuf->len = size;
-    if (fbuf == NULL)
+    if (fbuf->len == 0)
     {
         ERROR("file '%s' is empty\n", fbuf->filename);
         exit(EXIT_ERR_FILE);
