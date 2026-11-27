@@ -644,6 +644,7 @@ void generate_c_file(const Parser* parser, StrVec* func_names)
     for (size_t i = 0; i < parser->expressions.len; i++)
     {
         ChrVec func = chrvec_new();
+        chrvec_extend(&func, 128);
 
         sprintf(func.chars, "f%zu", i);
 
