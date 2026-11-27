@@ -196,9 +196,7 @@ FileBuf fbuf_new(const char* filename, char* bytes, size_t len)
 {
     FileBuf fbuf;
 
-    fbuf.filename = malloc(strlen(filename) + 1);
-    assert(fbuf.filename != NULL && "Buy more RAM");
-    strcpy(fbuf.filename, filename);
+    fbuf.filename = strdup(filename);
     fbuf.bytes = bytes;
     fbuf.len = len;
     fbuf.cur = 0;
