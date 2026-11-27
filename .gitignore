@@ -2,3 +2,4 @@ ttable
 funcs.c
 funcs.so
 .gdb_history
+build
