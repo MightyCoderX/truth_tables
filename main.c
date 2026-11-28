@@ -169,9 +169,7 @@ void strvec_append(StrVec* vec, const char* str)
         assert(vec->strings != NULL && "Buy more RAM");
     }
     size_t len = strlen(str);
-    vec->strings[vec->len] = malloc(len + 1);
-    memcpy(vec->strings[vec->len], str, len);
-    vec->strings[vec->len][len] = '\0';
+    vec->strings[vec->len] = strndup(str, len);
     vec->len++;
 }
 
