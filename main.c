@@ -65,6 +65,7 @@ ChrVec chrvec_new()
         .chars = NULL,
     };
     vec.chars = malloc(vec.capacity);
+    vec.chars[0] = '\0';
     assert(vec.chars != NULL && "Buy more RAM");
 
     return vec;
