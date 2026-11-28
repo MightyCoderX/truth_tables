@@ -27,8 +27,8 @@
 #define EXIT_ERR_LOADSO 5
 
 #define ERROR(fmt, ...) fprintf(stderr, fmt, ##__VA_ARGS__)
-#define PARSE_ERROR(lex, fmt, ...)                            \
-    lex_print_diagnostic(lex);                                \
+#define PARSE_ERROR(fmt, ...)                                 \
+    lex_print_diagnostic();                                   \
     ERROR("PARSING ERROR: %d " fmt, __LINE__, ##__VA_ARGS__); \
     exit(EXIT_ERR_PARSE);
 #define PANIC(fmt, ...)                                                   \
@@ -272,53 +272,53 @@ typedef struct {
     Location loc;
 } Lexer;
 
-Lexer lex_new(FileBuf* fbuf)
+Lexer g_lex = { 0 };
+
+void lex_init(FileBuf* fbuf)
 {
-    return (Lexer) {
-        fbuf,
-        {
-          .lineno = 1,
-          .colno = 0,
-          },
+    g_lex.fbuf = fbuf;
+    g_lex.loc = (Location) {
+        .lineno = 1,
+        .colno = 0,
     };
 }
 
-void lex_print_diagnostic(Lexer* lex)
+void lex_print_diagnostic(void)
 {
     char* fmt = "%s:%zu:%zu:\n    ";
     int fmt_len = strlen(fmt) + 1;
     char* str = malloc(fmt_len);
-    int len = snprintf(str, fmt_len, fmt, lex->fbuf->filename, lex->loc.lineno,
-        lex->loc.colno);
+    int len = snprintf(str, fmt_len, fmt, g_lex.fbuf->filename,
+        g_lex.loc.lineno, g_lex.loc.colno);
     len++;
     str = realloc(str, len);
-    snprintf(str, len, fmt, lex->fbuf->filename, lex->loc.lineno,
-        lex->loc.colno);
+    snprintf(str, len, fmt, g_lex.fbuf->filename, g_lex.loc.lineno,
+        g_lex.loc.colno);
     printf("%s", str);
     free(str);
 
     char c;
     size_t line_start = 0L;
-    if (lex->fbuf->cur > 0L)
+    if (g_lex.fbuf->cur > 0L)
     {
-        line_start = lex->fbuf->cur;
+        line_start = g_lex.fbuf->cur;
         while (line_start > 0)
         {
-            c = fbuf_getc(lex->fbuf, line_start);
+            c = fbuf_getc(g_lex.fbuf, line_start);
             if (c == '\n') break;
             line_start--;
         }
     }
     size_t line_end = line_start;
-    while ((c = fbuf_getc(lex->fbuf, line_end)) != '\n' &&
-        line_end < lex->fbuf->len)
+    while ((c = fbuf_getc(g_lex.fbuf, line_end)) != '\n' &&
+        line_end < g_lex.fbuf->len)
     {
         putchar(c);
         line_end++;
     }
 
     printf("\n");
-    for (size_t i = 0; i < (lex->loc.colno - 1 + 4); i++)
+    for (size_t i = 0; i < (g_lex.loc.colno - 1 + 4); i++)
     {
         putchar(' ');
     }
@@ -326,86 +326,90 @@ void lex_print_diagnostic(Lexer* lex)
     putchar('\n');
 }
 
-char lex_skip_char(Lexer* lex)
+char lex_skip_char(void)
 {
-    char c = fbuf_nextc(lex->fbuf);
+    char c = fbuf_nextc(g_lex.fbuf);
     if (c == '\n')
     {
         while (c == '\n')
         {
-            lex->loc.lineno++;
-            lex->loc.colno = 0;
-            c = fbuf_nextc(lex->fbuf);
+            g_lex.loc.lineno++;
+            g_lex.loc.colno = 0;
+            c = fbuf_nextc(g_lex.fbuf);
         }
-        fbuf_rseek(lex->fbuf, -1);
+        fbuf_rseek(g_lex.fbuf, -1);
     }
 
     if (c == '#')
     {
-        while (fbuf_peekc(lex->fbuf) != '\n')
+        while (fbuf_peekc(g_lex.fbuf) != '\n')
         {
-            fbuf_nextc(lex->fbuf);
+            fbuf_nextc(g_lex.fbuf);
         }
-        c = lex_skip_char(lex);
+        c = lex_skip_char();
     }
     else
     {
-        lex->loc.colno++;
+        g_lex.loc.colno++;
     }
     return c;
 }
 
-char lex_expect_char(Lexer* lex, char expected)
+char lex_expect_char(char expected)
 {
-    char c = lex_skip_char(lex);
+    char c = lex_skip_char();
     if (c != expected)
     {
-        PARSE_ERROR(lex, "expected '%c' got '%c' (%d) instead\n", expected, c,
-            c);
+        PARSE_ERROR("expected '%c' got '%c' (%d) instead\n", expected, c, c);
     }
 
     return c;
 }
 
-char lex_expect_alpha(Lexer* lex)
+char lex_expect_alpha(void)
 {
-    char c = lex_skip_char(lex);
+    char c = lex_skip_char();
     if (!isalpha(c))
     {
-        PARSE_ERROR(lex, "expected [a-zA-Z] got '%c' (%d) instead\n", c, c);
+        PARSE_ERROR("expected [a-zA-Z] got '%c' (%d) instead\n", c, c);
     }
 
     return c;
 }
 
-char lex_expect_alnum(Lexer* lex)
+char lex_expect_alnum(void)
 {
-    char c = lex_skip_char(lex);
+    char c = lex_skip_char();
     if (!isalnum(c))
     {
-        PARSE_ERROR(lex, "expected [a-zA-Z0-9] got '%c' (%d) instead\n", c, c);
+        PARSE_ERROR("expected [a-zA-Z0-9] got '%c' (%d) instead\n", c, c);
     }
 
     return c;
 }
 
-char lex_peek_char(Lexer* lex)
+char lex_peek_char(void)
 {
-    return fbuf_peekc(lex->fbuf);
+    char c = fbuf_peekc(g_lex.fbuf);
+    while (c == '\n' || c == '#')
+    {
+        c = lex_skip_char();
+    }
+    return c;
 }
 
-void lex_skip_space(Lexer* lex)
+void lex_skip_space(void)
 {
-    while (isspace(lex_peek_char(lex)))
-        lex_skip_char(lex);
+    while (isspace(lex_peek_char()))
+        lex_skip_char();
 }
 
-void lex_seekto(Lexer* lex, char target)
+void lex_seekto(char target)
 {
     char c;
-    while ((c = lex_peek_char(lex)) != target)
+    while ((c = lex_peek_char()) != target)
     {
-        lex_skip_char(lex);
+        lex_skip_char();
     }
 }
 
@@ -422,64 +426,71 @@ typedef struct {
     ParserState state;
 } Parser;
 
-Parser parser_new()
+Parser g_parser = { 0 };
+
+void parser_init(void)
 {
-    return (Parser) {
-        .inputs = chrvec_new(),
-        .outputs = strvec_new(),
-        .expressions = strvec_new(),
-        .state = INPUTS,
-    };
+    g_parser.inputs = chrvec_new();
+    g_parser.outputs = strvec_new();
+    g_parser.expressions = strvec_new();
+    g_parser.state = INPUTS;
 }
 
-void parse_inputs(Lexer* lex, Parser* parser)
+void parser_free(void)
+{
+    chrvec_free(&g_parser.inputs);
+    strvec_free(&g_parser.outputs);
+    strvec_free(&g_parser.expressions);
+}
+
+void parse_inputs(void)
 {
     bool stop = false;
     while (!stop)
     {
-        char input = lex_expect_alpha(lex);
-        if (chrvec_contains(&parser->inputs, input))
+        char input = lex_expect_alpha();
+        if (chrvec_contains(&g_parser.inputs, input))
         {
-            PARSE_ERROR(lex, "duplicate variable %c\n", input);
+            PARSE_ERROR("duplicate variable %c\n", input);
         }
-        chrvec_append(&parser->inputs, input);
-        char c = lex_peek_char(lex);
+        chrvec_append(&g_parser.inputs, input);
+        char c = lex_peek_char();
         switch (c)
         {
         case ';':
-            lex_skip_char(lex);
-            parser->state = OUTPUTS;
+            lex_skip_char();
+            g_parser.state = OUTPUTS;
             stop = true;
             break;
         case ',':
-            lex_skip_char(lex);
-            c = lex_peek_char(lex);
+            lex_skip_char();
+            c = lex_peek_char();
             if (c == ' ')
             {
-                lex_skip_char(lex);
+                lex_skip_char();
             }
             break;
         default:
-            PARSE_ERROR(lex, "expected ',' or ';' got '%c'\n", c);
+            PARSE_ERROR("expected ',' or ';' got '%c'\n", c);
         }
     }
-    lex_skip_space(lex);
+    lex_skip_space();
 }
 
-void parse_expression(Lexer* lex, Parser* parser, ChrVec* c_expr)
+void parse_expression(ChrVec* c_expr)
 {
     bool stop = false;
     while (!stop)
     {
-        lex_skip_space(lex);
-        char c = lex_peek_char(lex);
+        lex_skip_space();
+        char c = lex_peek_char();
         printf("'%c' (%d)\n", c, c);
-        printf("%s\n", c_expr->chars);
+        printf("c_expr: \"%s\"\n", c_expr->chars);
         if (isalpha(c) || c == '!')
         {
-            lex_skip_char(lex);
+            lex_skip_char();
             chrvec_append(c_expr, c);
-            char nextc = lex_peek_char(lex);
+            char nextc = lex_peek_char();
             if (isalpha(c) && (nextc == '!' || isalpha(nextc)))
             {
                 chrvec_cat(c_expr, " && ");
@@ -487,79 +498,81 @@ void parse_expression(Lexer* lex, Parser* parser, ChrVec* c_expr)
         }
         else if (c == '(')
         {
-            lex_skip_char(lex);
+            lex_skip_char();
             chrvec_append(c_expr, c);
-            parse_expression(lex, parser, c_expr);
+            parse_expression(c_expr);
         }
         else if (c == ')')
         {
-            lex_skip_char(lex);
+            lex_skip_char();
             chrvec_append(c_expr, c);
             stop = true;
         }
         else if (c == '+')
         {
-            lex_skip_char(lex);
+            lex_skip_char();
             chrvec_cat(c_expr, " || ");
         }
         else if (c == ';' || c == EOF)
         {
-            if (c == ';') lex_skip_char(lex);
+            if (c == ';') lex_skip_char();
             stop = true;
         }
         else
         {
-            PARSE_ERROR(lex, "expected expression got '%c'\n", c);
+            PARSE_ERROR("expected expression got '%c'\n", c);
         }
     }
 }
 
-void parse_outputs(Lexer* lex, Parser* parser)
+void parse_outputs(void)
 {
     bool stop = false;
-    ChrVec tokbuf = { 0 };
     while (!stop)
     {
-        strvec_print(&parser->outputs);
-        if (lex_peek_char(lex) == EOF)
+        printf("outputs: ");
+        strvec_print(&g_parser.outputs);
+        if (lex_peek_char() == EOF)
         {
-            parser->state = END;
+            g_parser.state = END;
             stop = true;
             continue;
         }
 
-        tokbuf = chrvec_new();
+        ChrVec tokbuf = chrvec_new();
 
-        char c = lex_expect_alpha(lex);
+        char c = lex_expect_alpha();
         chrvec_append(&tokbuf, c);
+        printf("first char: %c\n", c);
 
         while (true)
         {
-            c = lex_peek_char(lex);
+            c = lex_peek_char();
+            printf("first peeked char: %c\n", c);
             if (isalnum(c) || c == '_')
             {
-                lex_skip_char(lex);
+                lex_skip_char();
                 chrvec_append(&tokbuf, c);
             }
             else if (c == ' ')
             {
-                lex_skip_char(lex);
+                lex_skip_char();
             }
             else if (c == '=')
             {
                 printf("tokbuf: ");
                 chrvec_print(&tokbuf);
-                strvec_append(&parser->outputs, tokbuf.chars);
-                lex_skip_char(lex);
+                strvec_append(&g_parser.outputs, tokbuf.chars);
+                lex_skip_char();
                 ChrVec c_expr = chrvec_new();
-                parse_expression(lex, parser, &c_expr);
-                strvec_append(&parser->expressions, c_expr.chars);
+                parse_expression(&c_expr);
+                strvec_append(&g_parser.expressions, c_expr.chars);
                 chrvec_free(&c_expr);
                 break;
             }
             else
             {
-                PARSE_ERROR(lex,
+                PARSE_ERROR(
                     "expected [a-zA-Z0-9], '=' or ' ' got '%c' (%d) instead\n",
                     c, c);
             }
@@ -571,23 +584,21 @@ void parse_outputs(Lexer* lex, Parser* parser)
 // TODO: Fix lexing and parsing to reduce branching and allow for sorrounding with parentheses
 // the current sub-expression when needed (see ANDs added automatically when two variables
 // are unpacked from same token (eg. `ab` -> `a && b` should be `(a && b)` instead))
-void parse_expr_file(FileBuf* fbuf, Parser* parser)
+void parse_expr_file(FileBuf* fbuf)
 {
-    Lexer lex = lex_new(fbuf);
-
     bool stop = false;
     while (!stop)
     {
-        switch (parser->state)
+        switch (g_parser.state)
         {
         case INPUTS:
             printf("parsing inputs:\n");
-            parse_inputs(&lex, parser);
-            chrvec_print(&parser->inputs);
+            parse_inputs();
+            chrvec_print(&g_parser.inputs);
             break;
         case OUTPUTS:
             printf("parsing outputs:\n");
-            parse_outputs(&lex, parser);
+            parse_outputs();
             break;
         case END:
             stop = true;
@@ -648,7 +659,7 @@ void parse_args(int argc, char** argv, Args* out_args)
     out_args->expr_file = expr_file;
 }
 
-void generate_c_file(const Parser* parser, StrVec* func_names)
+void generate_c_file(StrVec* func_names)
 {
     FILE* funcs_file = fopen("funcs.c", "w");
 
@@ -661,7 +672,7 @@ void generate_c_file(const Parser* parser, StrVec* func_names)
     fprintf(funcs_file, "#include <stddef.h>\n");
     fprintf(funcs_file, "\n");
 
-    for (size_t i = 0; i < parser->expressions.len; i++)
+    for (size_t i = 0; i < g_parser.expressions.len; i++)
     {
         ChrVec func = chrvec_new();
         chrvec_extend(&func, 128);
@@ -671,13 +682,13 @@ void generate_c_file(const Parser* parser, StrVec* func_names)
         strvec_append(func_names, func.chars);
 
         fprintf(funcs_file, "int %s(int* inputs) {\n", func.chars);
-        for (size_t j = 0; j < parser->inputs.len; j++)
+        for (size_t j = 0; j < g_parser.inputs.len; j++)
         {
             fprintf(funcs_file, "    int %c = inputs[%zu];\n",
-                parser->inputs.chars[j], j);
+                g_parser.inputs.chars[j], j);
         }
         fprintf(funcs_file, "    return %s;\n}\n",
-            parser->expressions.strings[i]);
+            g_parser.expressions.strings[i]);
         fprintf(funcs_file, "\n");
 
         chrvec_free(&func);
@@ -784,7 +795,6 @@ int main(int argc, char** argv)
 {
     Args args = { 0 };
     FileBuf fbuf;
-    Parser parser;
     StrVec func_names;
     bool_func_t** funcs;
 
@@ -795,16 +805,22 @@ int main(int argc, char** argv)
     fbuf = fbuf_new(args.expr_filename, NULL, 0);
     read_expr_file(args.expr_file, &fbuf);
 
-    parser = parser_new();
-    parse_expr_file(&fbuf, &parser);
+    lex_init(&fbuf);
+    parser_init();
+    parse_expr_file(&fbuf);
+    fbuf_free(&fbuf);
 
     func_names = strvec_new();
-    generate_c_file(&parser, &func_names);
+    generate_c_file(&func_names);
     compile_c_to_so();
 
     funcs = malloc(func_names.len * sizeof(*funcs));
     load_funcs_from_so(&func_names, funcs);
-    generate_truth_table(&parser.inputs, &parser.outputs, funcs);
+    generate_truth_table(&g_parser.inputs, &g_parser.outputs, funcs);
+    free(funcs);
+    strvec_free(&func_names);
+
+    parser_free();
 
     return 0;
 }
