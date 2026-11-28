@@ -142,6 +142,11 @@ void chrvec_print(ChrVec* vec)
     printf("]\n");
 }
 
+void chrvec_free(ChrVec* vec)
+{
+    free(vec->chars);
+}
+
 typedef struct {
     size_t len;
     size_t capacity;
@@ -184,6 +189,15 @@ void strvec_print(StrVec* vec)
     printf("]\n");
 }
 
+void strvec_free(StrVec* vec)
+{
+    for (size_t i = 0; i < vec->len; i++)
+    {
+        free(vec->strings[i]);
+    }
+    free(vec->strings);
+}
+
 typedef struct {
     char* filename;
     char* bytes;
@@ -201,6 +215,12 @@ FileBuf fbuf_new(const char* filename, char* bytes, size_t len)
     fbuf.cur = 0;
 
     return fbuf;
+}
+
+void fbuf_free(FileBuf* fbuf)
+{
+    free(fbuf->filename);
+    free(fbuf->bytes);
 }
 
 void fbuf_rseek(FileBuf* fbuf, long amount)
@@ -534,7 +554,7 @@ void parse_outputs(Lexer* lex, Parser* parser)
                 ChrVec c_expr = chrvec_new();
                 parse_expression(lex, parser, &c_expr);
                 strvec_append(&parser->expressions, c_expr.chars);
-                free(c_expr.chars);
+                chrvec_free(&c_expr);
                 break;
             }
             else
@@ -544,7 +564,7 @@ void parse_outputs(Lexer* lex, Parser* parser)
                     c, c);
             }
         }
-        free(tokbuf.chars);
+        chrvec_free(&tokbuf);
     }
 }
 
@@ -660,7 +680,7 @@ void generate_c_file(const Parser* parser, StrVec* func_names)
             parser->expressions.strings[i]);
         fprintf(funcs_file, "\n");
 
-        free(func.chars);
+        chrvec_free(&func);
     }
     fclose(funcs_file);
 }
@@ -756,6 +776,7 @@ void generate_truth_table(const ChrVec* inputs, const StrVec* outputs,
             printf(" %d ", (funcs[j])(bits));
         }
         printf("\n");
+        free(bits);
     }
 }
 
