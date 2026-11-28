@@ -275,6 +275,7 @@ void lex_print_diagnostic(Lexer* lex)
     snprintf(str, len, fmt, lex->fbuf->filename, lex->loc.lineno,
         lex->loc.colno);
     printf("%s", str);
+    free(str);
 
     char c;
     size_t line_start = 0L;
@@ -496,7 +497,7 @@ void parse_expression(Lexer* lex, Parser* parser, ChrVec* c_expr)
 void parse_outputs(Lexer* lex, Parser* parser)
 {
     bool stop = false;
-    ChrVec tokbuf = chrvec_new();
+    ChrVec tokbuf = { 0 };
     while (!stop)
     {
         strvec_print(&parser->outputs);
@@ -533,6 +534,7 @@ void parse_outputs(Lexer* lex, Parser* parser)
                 ChrVec c_expr = chrvec_new();
                 parse_expression(lex, parser, &c_expr);
                 strvec_append(&parser->expressions, c_expr.chars);
+                free(c_expr.chars);
                 break;
             }
             else
@@ -542,6 +544,7 @@ void parse_outputs(Lexer* lex, Parser* parser)
                     c, c);
             }
         }
+        free(tokbuf.chars);
     }
 }
 
