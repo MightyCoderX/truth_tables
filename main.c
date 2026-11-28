@@ -80,13 +80,13 @@ void chrvec_extend(ChrVec* vec, size_t amount)
 
 void chrvec_append(ChrVec* vec, char c)
 {
-    if (vec->len >= vec->capacity)
+    if (vec->len + 1 >= vec->capacity)
     {
         chrvec_extend(vec, 1);
     }
 
     vec->chars[vec->len++] = c;
-    vec->chars[vec->len + 1] = '\0';
+    vec->chars[vec->len] = '\0';
 }
 
 void chrvec_cat(ChrVec* vec, const char* str)
